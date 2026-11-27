@@ -130,6 +130,26 @@ export async function POST(
   return NextResponse.json({ error: "unknown_type" }, { status: 400 });
 }
 
+const itemPatchSchema = z.object({
+  name: z.record(z.string(), z.string()).optional(),
+  description: z.record(z.string(), z.string()).nullable().optional(),
+  price: z.number().int().min(0).optional(),
+  variants: z.unknown().optional(),
+  volume: z.string().nullable().optional(),
+  photos: z.array(z.unknown()).optional(),
+  tags: z.array(z.string()).optional(),
+  allergens: z.array(z.string()).optional(),
+  available: z.boolean().optional(),
+  popular: z.boolean().optional(),
+  sort: z.number().int().optional(),
+}).strict().refine((data) => Object.keys(data).length > 0);
+
+const categoryPatchSchema = z.object({
+  name: z.record(z.string(), z.string()).optional(),
+  group: z.string().nullable().optional(),
+  sort: z.number().int().optional(),
+}).strict().refine((data) => Object.keys(data).length > 0);
+
 export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -138,17 +158,25 @@ export async function PATCH(
   const user = await auth();
   assertCan(user, "menu:edit", { projectId: id });
   const body = await req.json().catch(() => null);
-  if (body?.type === "item" && body.id) {
+  if (body?.type === "item" && typeof body.id === "string") {
+    const parsed = itemPatchSchema.safeParse(body.data);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "invalid" }, { status: 400 });
+    }
     const item = await prisma.item.updateMany({
       where: { id: body.id, projectId: id },
-      data: body.data ?? {},
+      data: parsed.data as Prisma.ItemUpdateManyMutationInput,
     });
     return NextResponse.json({ ok: true, count: item.count });
   }
-  if (body?.type === "category" && body.id) {
+  if (body?.type === "category" && typeof body.id === "string") {
+    const parsed = categoryPatchSchema.safeParse(body.data);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "invalid" }, { status: 400 });
+    }
     const category = await prisma.category.updateMany({
       where: { id: body.id, projectId: id },
-      data: body.data ?? {},
+      data: parsed.data as Prisma.CategoryUpdateManyMutationInput,
     });
     return NextResponse.json({ ok: true, count: category.count });
   }
